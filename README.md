@@ -4,7 +4,7 @@
 
 ![Python 3.13](https://img.shields.io/badge/Python-3.13-3776AB) ![AWS Lambda](https://img.shields.io/badge/AWS-Lambda%20arm64-FF9900) ![Bedrock](https://img.shields.io/badge/Amazon-Bedrock-232F3E) ![Voice](https://img.shields.io/badge/Voice-Gnani.ai-0b6b45) ![Tests](https://img.shields.io/badge/tests-22%20passing-0b6b45) ![Licence](https://img.shields.io/badge/licence-MIT-lightgrey)
 
-**Live app: https://dmhf7mya2l.execute-api.ap-southeast-2.amazonaws.com**
+**[Watch the demo video](https://youtu.be/T_Z9fmgieAw)** · **Live app: https://dmhf7mya2l.execute-api.ap-southeast-2.amazonaws.com**
 
 ![The voice agent answering in Hindi on the live site](docs/voice.png)
 
