@@ -1,0 +1,99 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: KOHRA
+Parameters:
+  ModelId:
+    Type: String
+    Default: openai.gpt-oss-120b-1:0
+  AwsMap:
+    Type: String
+    Default: "yes"
+    AllowedValues: ["yes", "no"]
+  GnaniKey:
+    Type: String
+    Default: ""
+    NoEcho: true
+  PhotoToken:
+    Type: String
+    Default: ""
+    NoEcho: true
+Conditions:
+  HasMap: !Equals [!Ref AwsMap, "yes"]
+Resources:
+  Trips:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{AttributeName: pk, AttributeType: S}]
+      KeySchema: [{AttributeName: pk, KeyType: HASH}]
+      TimeToLiveSpecification: {AttributeName: ttl, Enabled: true}
+  Voice:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration: {BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true}
+      LifecycleConfiguration:
+        Rules: [{Id: expire, Status: Enabled, ExpirationInDays: 3}]
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      DefaultRouteSettings: {ThrottlingBurstLimit: 40, ThrottlingRateLimit: 20}
+  MapKey:
+    Type: AWS::Location::APIKey
+    Condition: HasMap
+    Properties:
+      KeyName: !Sub "${AWS::StackName}-tiles"
+      NoExpiry: true
+      ForceDelete: true
+      Restrictions:
+        AllowActions: ["geo-maps:GetTile"]
+        AllowResources: [!Sub "arn:aws:geo-maps:${AWS::Region}::provider/default"]
+        AllowReferers: [!Sub "https://*.execute-api.${AWS::Region}.amazonaws.com/*"]
+  Planner:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: app.handler
+      Runtime: python3.13
+      Architectures: [arm64]
+      MemorySize: 1024
+      Timeout: 29
+      Environment:
+        Variables:
+          TABLE: !Ref Trips
+          BUCKET: !Ref Voice
+          MODEL_ID: !Ref ModelId
+          MAP_KEY: !If [HasMap, !Ref MapKey, ""]
+          PHOTO_TOKEN: !Ref PhotoToken
+          GNANI_API_KEY: !Ref GnaniKey
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Scan]
+              Resource: !GetAtt Trips.Arn
+            - Effect: Allow
+              Action: [s3:PutObject, s3:GetObject]
+              Resource: !Sub "${Voice.Arn}/voice/*"
+            - Effect: Allow
+              Action: polly:SynthesizeSpeech
+              Resource: "*"
+            - Effect: Allow
+              Action: bedrock:InvokeModel
+              Resource: "*"
+            - Effect: Allow
+              Action: geo:DescribeKey
+              Resource: !Sub "arn:aws:geo:${AWS::Region}:${AWS::AccountId}:api-key/${AWS::StackName}-tiles"
+      Events:
+        Web:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api}
+        Recheck:
+          Type: Schedule
+          Properties: {Schedule: rate(30 minutes)}
+Outputs:
+  Url:
+    Value: !Sub "https://${Api}.execute-api.${AWS::Region}.amazonaws.com"
+  Function:
+    Value: !Ref Planner
+  Table:
+    Value: !Ref Trips

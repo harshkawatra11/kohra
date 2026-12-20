@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KOHRA: find the clearest hour to drive</title>
+<meta name="description" content="Find the clearest hour to start a winter drive in North India.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b6b45'/%3E%3Cpath d='M14 6h4l8 20H6z' fill='%23f5c93b'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&family=Mukta:wght@500;600&display=swap" rel="stylesheet">
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<link href="/style.css" rel="stylesheet">
+</head>
+<body>
+<header>
+  <a class="brand" href="/">KOHRA</a>
+  <p>Same road, clearer hour.</p>
+  <button id="recorded" type="button" class="quiet">See a recorded foggy morning</button>
+</header>
+<main>
+  <section class="talk" id="talkBox" hidden>
+    <button id="talk" type="button" aria-label="Talk to KOHRA"><svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path fill="currentColor" d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 0 0-7 0v6A3.5 3.5 0 0 0 12 15Zm6-3.5a6 6 0 0 1-12 0H4a8 8 0 0 0 7 7.9V22h2v-2.6a8 8 0 0 0 7-7.9Z"/></svg></button>
+    <div class="talkText">
+      <div class="talkHead"><h2 id="talkTitle">बोलकर पूछिए. Ask out loud.</h2><select id="talkLang" aria-label="Language"><option value="hi-IN">हिंदी</option><option value="en-IN">English</option></select></div>
+      <p id="talkState">Tap the mic and say: कल सुबह चार बजे दिल्ली से जालंधर जाना है</p>
+      <div class="bubbles" aria-live="polite"><p class="you" id="talkHeard" hidden></p><p class="bot" id="talkReply" hidden></p></div>
+    </div>
+    <div class="wave" id="wave" aria-hidden="true"></div>
+  </section>
+  <form id="form" autocomplete="off">
+    <div class="ask" id="askBox" hidden>
+      <label for="ask">Say it in one line</label>
+      <div class="row"><input id="ask" maxlength="240" placeholder="Kal subah 4 baje Delhi se Jalandhar jaana hai"><button type="button" id="askGo" class="quiet">Fill the form</button></div>
+    </div>
+    <div class="field"><label for="from">From</label><input id="from" list="fromList" required placeholder="Delhi"><datalist id="fromList"></datalist></div>
+    <div class="field"><label for="to">To</label><input id="to" list="toList" required placeholder="Jalandhar"><datalist id="toList"></datalist></div>
+    <div class="field"><label for="when">You plan to leave</label><input id="when" type="datetime-local" step="1800" required></div>
+    <div class="field"><label for="flex">You could shift by</label><select id="flex"><option value="2">2 hours</option><option value="4">4 hours</option><option value="6" selected>6 hours</option><option value="10">10 hours</option></select></div>
+    <label class="check"><input type="checkbox" id="night"> Suggest night departures too</label>
+    <button id="go" type="submit">Find the clearest hour</button>
+  </form>
+  <p id="msg" role="status" aria-live="polite"></p>
+
+  <div id="result" hidden>
+    <section class="sign" aria-live="polite">
+      <div class="signMain"><span id="sKicker"></span><strong id="sTime"></strong><span id="sSub"></span></div>
+      <dl>
+        <div><dt id="aHead"></dt><dd id="aFog"></dd><dd class="small" id="aArr"></dd></div>
+        <div><dt id="bHead"></dt><dd id="bFog"></dd><dd class="small" id="bArr"></dd></div>
+      </dl>
+    </section>
+
+    <section class="panel roads">
+      <p class="tag" id="tag"></p>
+      <h2 id="roadsTitle"></h2>
+      <div id="roads"></div>
+      <p class="note">Each bar is your whole road, coloured by the forecast visibility at the moment you would be there. Tap one to see it from the driver's seat.</p>
+    </section>
+
+    <div class="two drive">
+      <section class="panel">
+        <div class="head"><h2>From the driver's seat</h2><p id="roadCap"></p></div>
+        <svg id="road" viewBox="0 0 640 360" role="img" aria-label="Road ahead at the forecast visibility"></svg>
+        <div class="play"><button type="button" id="play" class="quiet">Play the drive</button><input type="range" id="pos" min="0" value="0" aria-label="Position along the road"></div>
+        <p class="note" id="roadNote"></p>
+      </section>
+      <section class="panel mapPanel"><div class="head"><h2>From above</h2><p id="mapCap"></p></div>
+        <div class="modes" id="modes" role="group" aria-label="Map view"><button type="button" data-mode="fog">Fog from space</button><button type="button" data-mode="sat">Satellite</button><button type="button" data-mode="map">Map</button></div>
+        <div id="map"></div><p class="note" id="mapNote"></p></section>
+    </div>
+
+    <section class="panel grid">
+      <div class="head"><h2>What you would drive through</h2><p>Each column is a departure time. Read down it to see the visibility at each place when you get there. Tap a column.</p></div>
+      <div class="scroll"><table id="grid"></table></div>
+      <ul class="legend" id="legend"></ul>
+    </section>
+
+    <div class="two">
+      <section class="panel">
+        <div class="head"><h2>Tell the family</h2><p>A voice note, or a link that is checked again every 30 minutes.</p></div>
+        <div class="row"><button type="button" data-lang="hi" class="voice">हिंदी में सुनें</button><button type="button" data-lang="en" class="voice">Listen in English</button></div>
+        <audio id="audio" controls hidden></audio><p id="voiceText"></p>
+        <div class="row"><button type="button" id="share">Make a family link</button><a id="wa" hidden target="_blank" rel="noopener">Send on WhatsApp</a></div>
+        <p id="link"></p>
+        <ol id="history"></ol>
+      </section>
+      <section class="panel">
+        <div class="head"><h2>Forecast against the runway</h2><p>Airports measure visibility. Where they report worse than the forecast, we lower the forecast nearby.</p></div>
+        <table id="airports"></table>
+        <p class="note" id="made"></p>
+      </section>
+    </div>
+  </div>
+  <section class="why">
+    <h2>Fog crashes are deadlier than clear-weather crashes</h2>
+    <div class="rate fogRate"><span>Fog and mist</span><i></i><b>43</b></div>
+    <div class="rate clearRate"><span>Clear weather</span><i></i><b>34</b></div>
+    <p class="note">People killed per 100 road accidents in India, 2023. Calculated from MoRTH, Road Accidents in India 2023, Table 3.8: 14,617 deaths in 34,266 accidents in fog and mist, and 1,25,065 in 3,65,865 in sunny or clear weather.</p>
+  </section>
+</main>
+<footer>
+  <p>This shows the clearest forecast hour. It is not a promise of a clear road. Fog can form in minutes, so check again before you start and slow down when you cannot see.</p>
+  <p>Voice agent speech: Gnani.ai. Visibility: Open-Meteo (CC BY 4.0). Airport reports: aviationweather.gov. Roads: OSRM, © OpenStreetMap contributors. Map: OpenFreeMap. Daily satellite: NASA GIBS. Cloud-free satellite: Amazon Location Service, or Sentinel-2 cloudless by EOX (CC BY-NC-SA 4.0, contains modified Copernicus Sentinel data 2024). Road photos: Mapillary contributors (CC BY-SA 4.0). Fog bands: India Meteorological Department.</p>
+</footer>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
